@@ -18,33 +18,22 @@ class JsonValidatorTest {
         studentsPolicy: MissingPolicy = MissingPolicy.ERROR,
         enrollmentsPolicy: MissingPolicy = MissingPolicy.ERROR
     ): Triple<JsonValidator, CompletionProvider, Path> {
-        val inputsDir = tempDir.resolve("inputs")
         val fstDir = tempDir.resolve("fst")
-        Files.createDirectories(inputsDir)
         Files.createDirectories(fstDir)
 
-        Files.writeString(
-            inputsDir.resolve("students.json"),
-            """
-            [
-              { "student_id": "S1001", "name": "Alice" },
-              { "student_id": "S1002", "name": "Bob" },
-              { "student_id": "S1003", "name": "Clara" }
-            ]
-            """.trimIndent()
+        FstIndex.buildAndSave(listOf("S1001", "S1002", "S1003"), fstDir.resolve("students.fst"))
+        FstIndex.buildAndSave(listOf("CS-101", "CS-201", "MATH-101", "PHYS-101", "ENG-102"), fstDir.resolve("courses.fst"))
+        FstIndex.buildAndSave(
+            listOf(
+                "S1001${FragmentBuilder.ENROLLMENT_SEPARATOR}CS-101",
+                "S1001${FragmentBuilder.ENROLLMENT_SEPARATOR}CS-201",
+                "S1001${FragmentBuilder.ENROLLMENT_SEPARATOR}MATH-101",
+                "S1002${FragmentBuilder.ENROLLMENT_SEPARATOR}CS-101",
+                "S1002${FragmentBuilder.ENROLLMENT_SEPARATOR}PHYS-101",
+                "S1003${FragmentBuilder.ENROLLMENT_SEPARATOR}ENG-102"
+            ),
+            fstDir.resolve("enrollments.fst")
         )
-        Files.writeString(
-            inputsDir.resolve("enrollments.json"),
-            """
-            [
-              { "student_id": "S1001", "courses": ["CS-101", "CS-201", "MATH-101"] },
-              { "student_id": "S1002", "courses": ["CS-101", "PHYS-101"] },
-              { "student_id": "S1003", "courses": ["ENG-102"] }
-            ]
-            """.trimIndent()
-        )
-
-        FragmentBuilder.buildAll(inputsDir, fstDir)
 
         val schemaPath = Path.of("").toAbsolutePath().parent.resolve("schema/grade-assignment.schema.json")
         val policyPath = tempDir.resolve("fragments.policy.json")

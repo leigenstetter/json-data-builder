@@ -14,22 +14,17 @@ class PipelineValidatorTest {
     lateinit var tempDir: Path
 
     private fun createTestPipeline(): Pair<PipelineValidator, Path> {
-        val inputsDir = tempDir.resolve("inputs")
         val fstDir = tempDir.resolve("fst")
         val pipeDir = tempDir.resolve("pipeline")
-        Files.createDirectories(inputsDir)
         Files.createDirectories(fstDir)
         Files.createDirectories(pipeDir)
 
-        Files.writeString(
-            inputsDir.resolve("students.json"),
-            """[{ "student_id": "S1001", "name": "Alice" }]"""
+        FstIndex.buildAndSave(listOf("S1001"), fstDir.resolve("students.fst"))
+        FstIndex.buildAndSave(listOf("CS-101"), fstDir.resolve("courses.fst"))
+        FstIndex.buildAndSave(
+            listOf("S1001${FragmentBuilder.ENROLLMENT_SEPARATOR}CS-101"),
+            fstDir.resolve("enrollments.fst")
         )
-        Files.writeString(
-            inputsDir.resolve("enrollments.json"),
-            """[{ "student_id": "S1001", "courses": ["CS-101"] }]"""
-        )
-        FragmentBuilder.buildAll(inputsDir, fstDir)
 
         val repoRoot = Path.of("").toAbsolutePath().parent
         val schemaDir = repoRoot.resolve("schema")

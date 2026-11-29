@@ -1,13 +1,9 @@
 package dev.jsonbuilder.lsp
 
-import dev.jsonbuilder.core.CompletionProvider
-import dev.jsonbuilder.core.ConstantSchemaValidator
-import dev.jsonbuilder.core.FstFragmentStore
-import dev.jsonbuilder.core.PipelineValidator
-import dev.jsonbuilder.core.PolicyConfig
-import dev.jsonbuilder.core.JsonValidator
+import dev.jsonbuilder.core.Diagnostic as CoreDiagnostic
 import dev.jsonbuilder.core.Severity
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import dev.jsonbuilder.core.WorkspaceValidator
+import dev.jsonbuilder.core.WorkspaceValidatorFactory
 import org.eclipse.lsp4j.CompletionItem
 import org.eclipse.lsp4j.CompletionItemKind
 import org.eclipse.lsp4j.CompletionList
@@ -40,55 +36,27 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Thin Eclipse lsp4j Language Server wrapping the IDE-independent validator-core.
- * Publishes live diagnostics and FST-backed completions for JSON files.
+ * Generic LSP server for JSON Data Builder.
+ * Delegates validation and completion to the supplied [WorkspaceValidatorFactory].
  */
-class JsonBuilderLanguageServer : LanguageServer, LanguageClientAware {
+class JsonBuilderLanguageServer(
+    private val validatorFactory: WorkspaceValidatorFactory
+) : LanguageServer, LanguageClientAware {
 
     private var client: LanguageClient? = null
     private val documents = ConcurrentHashMap<String, String>()
-    private var validator: JsonValidator? = null
-    private var pipelineValidator: PipelineValidator? = null
-    private var completionProvider: CompletionProvider? = null
+    private var workspaceValidator: WorkspaceValidator? = null
 
     override fun connect(client: LanguageClient) {
         this.client = client
     }
 
     override fun initialize(params: InitializeParams): CompletableFuture<InitializeResult> {
-        val rootPath = params.workspaceFolders?.firstOrNull()?.uri?.let { Path.of(URI(it)) }
+        val rootUri = params.workspaceFolders?.firstOrNull()?.uri ?: params.rootUri
+        val rootPath = rootUri?.let { runCatching { Path.of(URI(it)) }.getOrNull() }
             ?: Path.of("").toAbsolutePath()
 
-        val schemaPath = rootPath.resolve("schema/grade-assignment.schema.json")
-        val policyPath = rootPath.resolve("schema/fragments.policy.json")
-        val fstSearchDirs = listOf(
-            rootPath.resolve("data/fst")
-        )
-
-        val mapper = jacksonObjectMapper()
-        val policyConfig = if (policyPath.toFile().exists()) {
-            mapper.readValue(policyPath.toFile(), PolicyConfig::class.java)
-        } else {
-            PolicyConfig()
-        }
-        val store = FstFragmentStore(
-            searchDirs = fstSearchDirs,
-            studentsFileName = policyConfig.fragments["students"]?.fst ?: "students.fst",
-            enrollmentsFileName = policyConfig.fragments["enrollments"]?.fst ?: "enrollments.fst"
-        )
-
-        if (schemaPath.toFile().exists()) {
-            validator = JsonValidator(
-                schemaValidator = ConstantSchemaValidator(schemaPath),
-                policyConfig = policyConfig,
-                fragmentStore = store
-            )
-        }
-        val pipelinePath = rootPath.resolve("pipeline/pipeline.json")
-        if (pipelinePath.toFile().exists()) {
-            pipelineValidator = PipelineValidator.fromPath(pipelinePath, policyPath, fstSearchDirs)
-        }
-        completionProvider = CompletionProvider(fragmentStore = store)
+        workspaceValidator = validatorFactory.create(rootPath)
 
         val capabilities = ServerCapabilities().apply {
             textDocumentSync = Either.forLeft(TextDocumentSyncKind.Full)
@@ -104,9 +72,8 @@ class JsonBuilderLanguageServer : LanguageServer, LanguageClientAware {
     override fun getTextDocumentService(): TextDocumentService = object : TextDocumentService {
         override fun didOpen(params: DidOpenTextDocumentParams) {
             val uri = params.textDocument.uri
-            val text = params.textDocument.text
-            documents[uri] = text
-            publishDiagnostics(uri, text)
+            documents[uri] = params.textDocument.text
+            publishDiagnostics(uri, params.textDocument.text)
         }
 
         override fun didChange(params: DidChangeTextDocumentParams) {
@@ -117,44 +84,30 @@ class JsonBuilderLanguageServer : LanguageServer, LanguageClientAware {
         }
 
         override fun didClose(params: DidCloseTextDocumentParams) {
-            documents.remove(params.textDocument.uri)
+            val uri = params.textDocument.uri
+            documents.remove(uri)
+            client?.publishDiagnostics(PublishDiagnosticsParams(uri, emptyList()))
         }
 
         override fun didSave(params: DidSaveTextDocumentParams) {
             val uri = params.textDocument.uri
-            val text = params.text ?: documents[uri] ?: return
+            val text = documents[uri] ?: return
             publishDiagnostics(uri, text)
         }
 
         override fun completion(params: CompletionParams): CompletableFuture<Either<List<CompletionItem>, CompletionList>> {
             val uri = params.textDocument.uri
             val text = documents[uri] ?: return CompletableFuture.completedFuture(Either.forLeft(emptyList()))
-            val provider = completionProvider ?: return CompletableFuture.completedFuture(Either.forLeft(emptyList()))
+            val validator = workspaceValidator ?: return CompletableFuture.completedFuture(Either.forLeft(emptyList()))
 
             val line = params.position.line + 1
             val col = params.position.character + 1
-
-            val pv = pipelineValidator
             val docPath = runCatching { Path.of(URI(uri)).toAbsolutePath().normalize() }.getOrNull()
-            val candidates = if (pv != null && docPath != null && docPath in pv.stepFilePaths()) {
-                val overrides = documents.mapNotNull { (docUri, docText) ->
-                    runCatching { Path.of(URI(docUri)).toAbsolutePath().normalize() to docText }.getOrNull()
-                }.toMap()
-                val res = pv.validate(overrides)
-                val lookups = res.lookupsByFile[docPath]
-                provider.completeWithLookups(
-                    jsonText = text,
-                    line = line,
-                    column = col,
-                    students = lookups?.students,
-                    courses = lookups?.courses,
-                    enrollments = lookups?.enrollments
-                )
-            } else {
-                provider.complete(text, line, col)
-            }
+            val openDocs = documents.mapNotNull { (docUri, docText) ->
+                runCatching { Path.of(URI(docUri)).toAbsolutePath().normalize() to docText }.getOrNull()
+            }.toMap()
 
-            val items = candidates.map { candidate ->
+            val items = validator.complete(docPath, text, line, col, openDocs).map { candidate ->
                 CompletionItem(candidate).apply {
                     kind = CompletionItemKind.Value
                 }
@@ -169,40 +122,27 @@ class JsonBuilderLanguageServer : LanguageServer, LanguageClientAware {
     }
 
     private fun publishDiagnostics(uri: String, text: String) {
-        val pv = pipelineValidator
+        val validator = workspaceValidator ?: return
         val docPath = runCatching { Path.of(URI(uri)).toAbsolutePath().normalize() }.getOrNull()
-        if (pv != null && docPath != null && docPath in pv.stepFilePaths()) {
-            val overrides = documents.mapNotNull { (docUri, docText) ->
-                runCatching { Path.of(URI(docUri)).toAbsolutePath().normalize() to docText }.getOrNull()
-            }.toMap()
-            val result = pv.validate(overrides)
-            for ((stepPath, diags) in result.diagnosticsByFile) {
-                client?.publishDiagnostics(PublishDiagnosticsParams(stepPath.toUri().toString(), toLspDiagnostics(diags)))
-            }
-            return
-        }
+        val openDocs = documents.mapNotNull { (docUri, docText) ->
+            runCatching { Path.of(URI(docUri)).toAbsolutePath().normalize() to docText }.getOrNull()
+        }.toMap()
 
-        val currentValidator = validator ?: return
-        val result = currentValidator.validate(text)
-        client?.publishDiagnostics(PublishDiagnosticsParams(uri, toLspDiagnostics(result.diagnostics)))
+        val diags = validator.validateDocument(docPath, text, openDocs).map { it.toLspDiagnostic() }
+        client?.publishDiagnostics(PublishDiagnosticsParams(uri, diags))
     }
 
-    private fun toLspDiagnostics(diagnostics: List<dev.jsonbuilder.core.Diagnostic>): List<Diagnostic> {
-        return diagnostics.map { d ->
-            val start = Position((d.span.line - 1).coerceAtLeast(0), (d.span.column - 1).coerceAtLeast(0))
-            val end = Position((d.span.endLine - 1).coerceAtLeast(start.line), (d.span.endColumn - 1).coerceAtLeast(start.character + 1))
-            val suggestionSuffix = if (d.suggestions.isNotEmpty()) {
-                " | Did you mean: ${d.suggestions.joinToString(", ")}"
-            } else {
-                ""
-            }
-            Diagnostic(
-                Range(start, end),
-                "${d.message}$suggestionSuffix",
-                if (d.severity == Severity.ERROR) DiagnosticSeverity.Error else DiagnosticSeverity.Warning,
-                "json-data-builder",
-                d.code
-            )
-        }
+    private fun CoreDiagnostic.toLspDiagnostic(): Diagnostic {
+        val startPos = Position((span.line - 1).coerceAtLeast(0), (span.column - 1).coerceAtLeast(0))
+        val endPos = Position((span.endLine - 1).coerceAtLeast(0), (span.endColumn - 1).coerceAtLeast(0))
+        return Diagnostic(
+            Range(startPos, endPos),
+            message,
+            when (severity) {
+                Severity.ERROR -> DiagnosticSeverity.Error
+                Severity.WARNING -> DiagnosticSeverity.Warning
+            },
+            "json-builder"
+        )
     }
 }

@@ -4,7 +4,7 @@
     { "course_id": "CS-401", "title": "Distributed Systems" },
     { "course_id": "AI-301", "title": "ML Foundations" },
     {
-      "course_id": "CS-301", "title": "Compiler Construction"
+      "course_id": "CS-302", "title": "Compiler Construction"
     }
   ]
 }

@@ -64,7 +64,7 @@ class PipelineValidator(
     private val schemaCache = ConcurrentHashMap<Path, ConstantSchemaValidator>()
 
     fun stepFilePaths(): Set<Path> {
-        return config.steps.values.map { pipelineDir.resolve(it.file).toAbsolutePath().normalize() }.toSet()
+        return PipelineDag.stepFilePaths(pipelineDir, config.steps.values.map { it.file })
     }
 
     fun validate(overrides: Map<Path, String> = emptyMap()): PipelineValidationResult {
@@ -392,29 +392,7 @@ class PipelineValidator(
     }
 
     private fun topologicalSort(steps: Map<String, PipelineStepConfig>): List<String> {
-        val inDegree = HashMap<String, Int>()
-        val dependents = HashMap<String, MutableList<String>>()
-        for ((name, cfg) in steps) {
-            inDegree.putIfAbsent(name, 0)
-            for (dep in cfg.dependsOn) {
-                require(dep in steps) { "Step '$name' depends on unknown step '$dep'" }
-                inDegree[name] = (inDegree[name] ?: 0) + 1
-                dependents.computeIfAbsent(dep) { ArrayList() }.add(name)
-            }
-        }
-        val queue = ArrayDeque(inDegree.filterValues { it == 0 }.keys.sorted())
-        val order = ArrayList<String>(steps.size)
-        while (queue.isNotEmpty()) {
-            val current = queue.removeFirst()
-            order.add(current)
-            for (next in dependents[current].orEmpty().sorted()) {
-                val deg = (inDegree[next] ?: 1) - 1
-                inDegree[next] = deg
-                if (deg == 0) queue.addLast(next)
-            }
-        }
-        check(order.size == steps.size) { "Cycle detected in pipeline.json dependencies" }
-        return order
+        return PipelineDag.topologicalSort(steps.mapValues { (_, cfg) -> cfg.dependsOn })
     }
 
     companion object {

@@ -1,7 +1,0 @@
-[
-  { "student_id": "S1001", "courses": ["CS-101", "CS-201", "MATH-101"] },
-  { "student_id": "S1002", "courses": ["CS-101", "PHYS-101"] },
-  { "student_id": "S1003", "courses": ["MATH-101", "ENG-102", "CS-201"] },
-  { "student_id": "S1004", "courses": ["PHYS-101", "ENG-102"] },
-  { "student_id": "S1005", "courses": ["CS-101", "CS-301", "MATH-201"] }
-]

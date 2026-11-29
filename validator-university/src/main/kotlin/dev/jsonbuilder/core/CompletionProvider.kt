@@ -21,13 +21,15 @@ class CompletionProvider(
 
     fun complete(jsonText: String, line: Int, column: Int): List<String> {
         val universityId = universityRegex.find(jsonText)?.groupValues?.get(1)
-        val (students, enrollments) = when {
-            fragmentStore != null -> fragmentStore.resolve(universityId) ?: (null to null)
-            defaultStudentsFst != null && defaultEnrollmentsFst != null -> defaultStudentsFst to defaultEnrollmentsFst
-            else -> null to null
+        val lookups: Map<String, FragmentLookup?> = if (fragmentStore != null) {
+            fragmentStore.resolveAll(universityId)
+        } else {
+            mapOf(
+                "students" to defaultStudentsFst,
+                "enrollments" to defaultEnrollmentsFst
+            )
         }
-        val courses = fragmentStore?.resolveSingle(universityId, "courses.fst")
-        return completeWithLookups(jsonText, line, column, students, courses, enrollments)
+        return completeWithLookups(jsonText, line, column, lookups)
     }
 
     fun completeWithLookups(
@@ -37,7 +39,26 @@ class CompletionProvider(
         students: FragmentLookup?,
         courses: FragmentLookup?,
         enrollments: FragmentLookup?
+    ): List<String> = completeWithLookups(
+        jsonText = jsonText,
+        line = line,
+        column = column,
+        lookups = mapOf(
+            "students" to students,
+            "courses" to courses,
+            "enrollments" to enrollments
+        )
+    )
+
+    fun completeWithLookups(
+        jsonText: String,
+        line: Int,
+        column: Int,
+        lookups: Map<String, FragmentLookup?>
     ): List<String> {
+        val students = lookups["students"]
+        val courses = lookups["courses"]
+        val enrollments = lookups["enrollments"]
         val lines = jsonText.lines()
         if (line < 1 || line > lines.size) return emptyList()
         val currentLine = lines[line - 1]

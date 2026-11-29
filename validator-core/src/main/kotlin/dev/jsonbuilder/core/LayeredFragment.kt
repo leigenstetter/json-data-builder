@@ -67,7 +67,7 @@ class LayeredFragment(
     }
 
     companion object {
-        internal fun levenshtein(a: String, b: String): Int {
+        fun levenshtein(a: String, b: String): Int {
             val dp = IntArray(b.length + 1) { it }
             for (i in 1..a.length) {
                 var prev = dp[0]

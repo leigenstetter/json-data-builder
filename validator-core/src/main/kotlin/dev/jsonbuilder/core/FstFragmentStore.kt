@@ -11,15 +11,34 @@ import java.nio.file.attribute.FileTime
  */
 class FstFragmentStore(
     private val searchDirs: List<Path>,
-    private val studentsFileName: String = "students.fst",
-    private val enrollmentsFileName: String = "enrollments.fst",
+    private val fragmentFiles: Map<String, String> = mapOf(
+        "students" to "students.fst",
+        "enrollments" to "enrollments.fst",
+        "courses" to "courses.fst"
+    ),
     private val maxCached: Int = 8
 ) {
+    constructor(
+        searchDirs: List<Path>,
+        studentsFileName: String = "students.fst",
+        enrollmentsFileName: String = "enrollments.fst",
+        maxCached: Int = 8
+    ) : this(
+        searchDirs = searchDirs,
+        fragmentFiles = mapOf(
+            "students" to studentsFileName,
+            "enrollments" to enrollmentsFileName,
+            "courses" to "courses.fst"
+        ),
+        maxCached = maxCached
+    )
+
+    private val studentsFileName: String get() = fragmentFiles["students"] ?: "students.fst"
+    private val enrollmentsFileName: String get() = fragmentFiles["enrollments"] ?: "enrollments.fst"
+
     private data class CachedEntry(
-        val studentsMtime: FileTime,
-        val enrollmentsMtime: FileTime,
-        val studentsFst: FstIndex,
-        val enrollmentsFst: FstIndex
+        val mtimes: Map<String, FileTime>,
+        val indexes: Map<String, FstIndex>
     )
 
     private val lock = Any()
@@ -29,27 +48,43 @@ class FstFragmentStore(
         }
     }
 
-    fun resolve(universityId: String?): Pair<FstIndex, FstIndex>? {
+    /**
+     * Resolves all configured fragments for [universityId] (or default directory if null),
+     * caching by file modification time.
+     */
+    fun resolveAll(universityId: String?): Map<String, FstIndex> {
         val cacheKey = universityId ?: DEFAULT_KEY
-        val paths = findPairPaths(universityId) ?: return null
-        val (sPath, ePath) = paths
-        val sMtime = Files.getLastModifiedTime(sPath)
-        val eMtime = Files.getLastModifiedTime(ePath)
+        val resolvedPaths = mutableMapOf<String, Path>()
+        val currentMtimes = mutableMapOf<String, FileTime>()
+
+        for ((name, fileName) in fragmentFiles) {
+            val path = findFilePath(universityId, fileName) ?: continue
+            resolvedPaths[name] = path
+            currentMtimes[name] = Files.getLastModifiedTime(path)
+        }
+
+        if (resolvedPaths.isEmpty()) return emptyMap()
 
         synchronized(lock) {
             val existing = cache[cacheKey]
-            if (existing != null && existing.studentsMtime == sMtime && existing.enrollmentsMtime == eMtime) {
-                return existing.studentsFst to existing.enrollmentsFst
+            if (existing != null && existing.mtimes == currentMtimes) {
+                return existing.indexes
             }
         }
 
-        val loadedStudents = FstIndex.load(sPath)
-        val loadedEnrollments = FstIndex.load(ePath)
+        val loaded = resolvedPaths.mapValues { (_, path) -> FstIndex.load(path) }
 
         synchronized(lock) {
-            cache[cacheKey] = CachedEntry(sMtime, eMtime, loadedStudents, loadedEnrollments)
+            cache[cacheKey] = CachedEntry(currentMtimes, loaded)
         }
-        return loadedStudents to loadedEnrollments
+        return loaded
+    }
+
+    fun resolve(universityId: String?): Pair<FstIndex, FstIndex>? {
+        val all = resolveAll(universityId)
+        val students = all["students"] ?: return null
+        val enrollments = all["enrollments"] ?: return null
+        return students to enrollments
     }
 
     fun resolveSingle(universityId: String?, fileName: String): FstIndex? {
@@ -82,13 +117,12 @@ class FstFragmentStore(
         return results.toList()
     }
 
-    private fun findPairPaths(universityId: String?): Pair<Path, Path>? {
+    private fun findFilePath(universityId: String?, fileName: String): Path? {
         for (dir in searchDirs) {
             val targetDir = if (universityId != null) dir.resolve(universityId) else dir
-            val sPath = targetDir.resolve(studentsFileName)
-            val ePath = targetDir.resolve(enrollmentsFileName)
-            if (Files.exists(sPath) && Files.exists(ePath)) {
-                return sPath to ePath
+            val path = targetDir.resolve(fileName)
+            if (Files.exists(path)) {
+                return path
             }
         }
         return null

@@ -17,16 +17,6 @@ fun main(args: Array<String>) {
     }
 
     when (args[0]) {
-        "build-fragments" -> {
-            val inputsDir = Path.of(argValue(args, "--inputs") ?: "data/inputs")
-            val outDir = Path.of(argValue(args, "--out") ?: "data/fst")
-            val start = System.nanoTime()
-            val summary = FragmentBuilder.buildAll(inputsDir, outDir)
-            val elapsedMs = (System.nanoTime() - start) / 1_000_000
-            println("Built FST fragments in ${elapsedMs} ms:")
-            println("  students:    ${summary.studentCount} keys -> ${summary.studentsFst}")
-            println("  enrollments: ${summary.enrollmentCount} keys -> ${summary.enrollmentsFst}")
-        }
 
         "validate" -> {
             val inputFile = args.getOrNull(1)?.takeIf { !it.startsWith("--") }
