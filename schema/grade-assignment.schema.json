@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.edu/schemas/grade-query.schema.json",
+  "title": "University Grade Submission Query",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["semester", "grades"],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "university": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Optional university fragment ID (e.g. uni_001)"
+    },
+    "semester": {
+      "type": "string",
+      "pattern": "^20\\d{2}-(SPRING|SUMMER|FALL|WINTER)$",
+      "description": "Academic term, e.g. 2026-FALL"
+    },
+    "grades": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["student_id", "course_id", "grade"],
+        "properties": {
+          "student_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Student ID (validated against students.fst)"
+          },
+          "course_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Course ID taken by the student (validated against enrollments.fst)"
+          },
+          "grade": {
+            "type": "string",
+            "enum": ["A", "A-", "B+", "B", "B-", "C+", "C", "C-", "D", "F"],
+            "description": "Final letter grade"
+          }
+        }
+      }
+    }
+  }
+}

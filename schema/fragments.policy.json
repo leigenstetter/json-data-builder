@@ -1,0 +1,14 @@
+{
+  "fragments": {
+    "students": {
+      "fst": "students.fst",
+      "on_missing": "error",
+      "suggest_max_distance": 2
+    },
+    "enrollments": {
+      "fst": "enrollments.fst",
+      "on_missing": "error",
+      "suggest_max_distance": 2
+    }
+  }
+}

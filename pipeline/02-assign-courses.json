@@ -1,0 +1,11 @@
+{
+  "$schema": "../schema/assign-courses.schema.json",
+  "assignments": [
+    { "student_id": "S9001", "course_id": "CS-401" },
+    { "student_id": "S1001", "course_id": "AI-301" },
+    { "student_id": "S1235", "course_id": "AI-301" },
+    {
+      "student_id": "S1007", "course_id": "CS-101"
+    }
+  ]
+}

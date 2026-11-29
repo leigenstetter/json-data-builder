@@ -1,0 +1,7 @@
+[
+  { "student_id": "S1001", "name": "Alice Meyer" },
+  { "student_id": "S1002", "name": "Bob Novak" },
+  { "student_id": "S1003", "name": "Clara Chen" },
+  { "student_id": "S1004", "name": "David Kim" },
+  { "student_id": "S1005", "name": "Elena Rossi" }
+]

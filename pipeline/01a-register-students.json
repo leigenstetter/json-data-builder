@@ -1,0 +1,9 @@
+{
+  "$schema": "../schema/register-students.schema.json",
+  "students": [
+    { "student_id": "S9001", "name": "Maya Lin" },
+    { "student_id": "S9002", "name": "Liam Patel" },
+    { "student_id": "S1007", "name": "Sepp" },
+    { "student_id": "S1235", "name": "Hans"}
+  ]
+}

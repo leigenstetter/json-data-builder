@@ -1,0 +1,14 @@
+{
+  "$schema": "../schema/grade-assignment.schema.json",
+  "semester": "2026-FALL",
+  "grades": [
+    { "student_id": "S9001", "course_id": "CS-401", "grade": "A" },
+    { "student_id": "S1001", "course_id": "AI-301", "grade": "A-" },
+    {
+      "student_id": "S1235", "course_id": "AI-301", "grade": "B+"
+    },
+    {
+      "student_id": "S1007","course_id": "CS-101", "grade": "A-"
+    }
+  ]
+}

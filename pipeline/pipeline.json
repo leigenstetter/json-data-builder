@@ -1,0 +1,28 @@
+{
+  "steps": {
+    "register_students": {
+      "kind": "REGISTER_STUDENTS",
+      "file": "01a-register-students.json",
+      "schema": "../schema/register-students.schema.json",
+      "depends_on": []
+    },
+    "create_courses": {
+      "kind": "CREATE_COURSES",
+      "file": "01b-create-courses.json",
+      "schema": "../schema/create-courses.schema.json",
+      "depends_on": []
+    },
+    "assign_courses": {
+      "kind": "ASSIGN_COURSES",
+      "file": "02-assign-courses.json",
+      "schema": "../schema/assign-courses.schema.json",
+      "depends_on": ["register_students", "create_courses"]
+    },
+    "assign_grades": {
+      "kind": "ASSIGN_GRADES",
+      "file": "03-assign-grades.json",
+      "schema": "../schema/grade-assignment.schema.json",
+      "depends_on": ["assign_courses"]
+    }
+  }
+}
